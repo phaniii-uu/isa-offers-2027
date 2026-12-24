@@ -38,7 +38,15 @@ body.locked main,body.locked header button,body.locked .fig,body:not(.admin) hea
 const flags={中国香港:'🇭🇰',美国:'🇺🇸',英国:'🇬🇧',澳大利亚:'🇦🇺',瑞士:'🇨🇭',艺术类:'🎨'},states=['待制作','已完成','无需制作'],types=['正式录取','面试邀请'],today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let data=[],tab=0,area='',current,busy=false,seq=0
 const usd=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2}),state=x=>x.done==null?2:+x.done
-const exempt=x=>x.old||x.type!==types[0]||Number(x.qs)>100
+function beyondLimit(x){
+ if(Number(x.qs)>100)return true
+ const r=String(x.rank||'').normalize('NFKC').replace(/U\.?\s*S\.?\s*News/gi,'USNEWS')
+ return [...r.matchAll(/(QS|USNEWS)((?:(?!QS|USNEWS).)*)/gi)].some(([,kind,part])=>{
+ const n=part.replace(/\b20\d{2}\b/g,'').match(/\d+/)?.[0]
+ return Number(n)>(kind.toUpperCase()==='QS'?100:50)
+ })
+}
+const exempt=x=>x.old||x.type!==types[0]||beyondLimit(x)
 const url='https://hqxbaioqyjmwhravppry.supabase.co',key='sb_publishable_bwD9UPS2na0ZfT4mosEDVg_yP2XW_3I'
 const db=window.supabase?.createClient(url,key,{auth:{persistSession:false,detectSessionInUrl:false}})
 let admin=false,active=false
@@ -52,7 +60,7 @@ async function cloud(op='read',item={}){
  const {data:r,error}=await db.rpc('isa_board',{op,item})
  if(error)throw error
  if(!active)return
- admin=r.role==='admin';data=r.rows
+ admin=r.role==='admin';data=r.rows.map(x=>x.done===false&&beyondLimit(x)?{...x,done:null}:x)
  document.body.className=admin?'admin':'designer'
  if(op!=='read'){box.close();if(op==='create')resetAll(item.type===types[0]?0:2)}
  draw()
@@ -209,13 +217,13 @@ return '<label>'+s+(opts?'<select name='+k+'>'+opts.map(o=>'<option '+(o===v?'se
 let el=f.elements
 
 function rule(){
-let skip=exempt({old:current.old,type:el.type.value,qs:el.qs.value})
-if(skip)el.progress.selectedIndex=2
+let skip=exempt({old:current.old,type:el.type.value,qs:el.qs.value,rank:el.rank.value})
+if(skip)el.progress.selectedIndex=current.done===true?1:2
 else if(el.progress.disabled)el.progress.selectedIndex=0
 el.progress.disabled=!!skip
-why.textContent=current.old?'原榜记录无需制作海报。':el.type.value!==types[0]?'面试邀请不计入录取及奖学金。':skip?'QS 100 名以后只计入总榜。':'未填写 QS 时，请手动确认是否制作。'
+why.textContent=skip&&current.done===true?'保留已完成的海报。':current.old?'原榜记录无需制作海报。':el.type.value!==types[0]?'面试邀请不计入录取及奖学金。':skip?'QS 第 100 名以后或 U.S. News 第 50 名以后，无需制作海报。':'QS 前 100 或 U.S. News 前 50 含并列。排名未知请手动确认。'
 }
-el.type.onchange=el.qs.oninput=rule
+el.type.onchange=el.qs.oninput=el.rank.oninput=rule
 for(const k of ['school','major']){
  let cn=el[k],en=el[k+'En']
  let last=en.value
@@ -242,7 +250,7 @@ x.student=x.student.trim()
 x.note=[x.student,x.note.trim()].filter(Boolean).join(' · ')
 x.amount=x.type===types[0]?Number(x.amount):0
 x.estimatedTotal=x.amount||x.type!==types[0]?0:Number(x.estimatedTotal)
-if(x.estimatedTotal)x.awardStatus='暂估金额';if(x.amount||x.type!==types[0])x.awardStatus="按金额统计";x.done=exempt(x)?null:[false,true,null][f.elements.progress.selectedIndex]
+if(x.estimatedTotal)x.awardStatus='暂估金额';if(x.amount||x.type!==types[0])x.awardStatus="按金额统计";x.done=exempt(x)?(current.done===true?true:null):[false,true,null][f.elements.progress.selectedIndex]
 cloud(current.rev?'edit':'create',x)
 }
 </script></html>
