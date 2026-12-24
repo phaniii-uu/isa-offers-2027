@@ -193,7 +193,12 @@ tabs.hidden=mode!=='detail'
 areas.innerHTML=['',...Object.keys(flags)].map((a,i)=>'<button class="'+(area===a?'on':'')+'" onclick="choose('+i+')">'+(a?a+'<b>'+offers.filter(x=>a==="艺术类"?x.region===a:country(x)===a).length+'</b>':'全部地区')+'</button>').join('')
 
 let awards=offers.filter(awarded)
-money.innerHTML='<b>'+awardsText(awards)+'</b><span>奖学金 · '+awards.length+' 份'+(awards.some(x=>!x.amount&&!x.estimatedTotal)?' · '+awards.filter(x=>!x.amount&&!x.estimatedTotal).length+' 份全程金额待定':'')+'</span>'
+const hkdPerUsd=7.8
+const equivalent=awards.reduce((sum,x)=>sum+(Number(x.amount)||Number(x.estimatedTotal)||0)/(currencyOf(x)==='HKD'?hkdPerUsd:1),0)
+const pendingAmounts=awards.filter(x=>!Number(x.amount)&&!Number(x.estimatedTotal)).length
+const estimated=awards.some(x=>!Number(x.amount)&&Number(x.estimatedTotal)>0)
+money.innerHTML='<b>USD '+Math.round(equivalent).toLocaleString('en-US')+'</b><span>奖学金总额 · '+awards.length+' 份'+(estimated?' · 含暂估金额':'')+(pendingAmounts?' · '+pendingAmounts+' 份金额待定':'')+'</span>'
+money.title='1 美元 = '+hkdPerUsd+' 港元，按美元四舍五入。点击查看原币种明细。'
 sync.textContent='最近更新  '+(data.map(x=>x.date).sort().at(-1)||'暂无')
 tabs.innerHTML=['全部录取','每日新增','面试邀请','待制作','奖学金'].map((s,i)=>'<button class="'+(tab===i?'on':'')+'" onclick="resetAll('+i+')">'+s+'</button>').join('')
 if(mode!=='detail'){rollup();return}
